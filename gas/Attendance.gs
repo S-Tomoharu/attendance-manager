@@ -207,7 +207,8 @@ function getAttendanceMatrix(params) {
       matrix[s.number] = {};
       lessons.forEach((l, li) => {
         const val = sheet.getRange(si + 2, l.col).getValue();
-        matrix[s.number][l.key] = val || STATUS.PRESENT;
+        // 空欄は「対象外」（休学・退学・在籍前）として、空欄のまま返す
+        matrix[s.number][l.key] = val || '';
       });
     });
   }
@@ -268,6 +269,12 @@ function saveSettings(data) {
   return { success: true };
 }
 
+// 指定日（'yyyy-MM-dd'）が休学期間内か。終了日が空なら、開始日以降はずっと休学
+function isLeaveDate_(leave, date) {
+  if (!leave || !leave.leaveStart) return false;
+  return date >= leave.leaveStart && (!leave.leaveEnd || date <= leave.leaveEnd);
+}
+
 // 期間集計（CSV出力用）
 function getAttendanceSummary(params) {
   const ss = getActiveSpreadsheet();
@@ -288,18 +295,27 @@ function getAttendanceSummary(params) {
 
   const summary = students.map(s => {
     const leave = leaveMap[s.number] || {};
-    const isOnLeave = leave.leaveStart && leave.leaveEnd;
-    if (isOnLeave) return { number: s.number, name: s.name, lessonCount: '', absenceCount: '', onLeave: true };
 
     let lessonCount = 0;
     let absenceCount = 0;
+    let leaveLessons = 0;
     lessons.forEach(key => {
-      const status = (matrix[s.number] || {})[key] || STATUS.PRESENT;
+      const date = key.split('_')[0];
+      const status = (matrix[s.number] || {})[key] || '';
+      // 空欄（対象外）・休学期間内・休学として記録されたコマは、授業時数にも欠課にも数えない
+      if (status === '' || isLeaveDate_(leave, date) || status === STATUS.LEAVE) {
+        leaveLessons++;
+        return;
+      }
       const DEDUCT_STATUSES = ['出校停止', '忌引'];
       if (!DEDUCT_STATUSES.includes(status)) lessonCount++;
       if (status === STATUS.ABSENT) absenceCount++;
     });
 
+    // 集計期間のすべてのコマが対象外（休学・退学など）の生徒だけ、空欄にする
+    if (lessons.length > 0 && leaveLessons === lessons.length) {
+      return { number: s.number, name: s.name, lessonCount: '', absenceCount: '', onLeave: true };
+    }
     return { number: s.number, name: s.name, lessonCount, absenceCount, onLeave: false };
   });
 
