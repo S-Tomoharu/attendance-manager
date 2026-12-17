@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-009';
+const VERSION = '20261217-010';
 
 const STATE = {
   className:      '',
@@ -54,6 +54,11 @@ function init() {
   if (vEl) vEl.textContent = 'v' + VERSION;
 
   setupEventListeners();
+  // リンクから開いたときは、座席表がそろうまで「読み込み中」だけを出す
+  URL_PARAMS = getUrlParams();
+  URL_PARAMS.then(q => {
+    if (!BOOT_DONE && q && q.class && q.date) document.body.classList.add('boot-from-link');
+  });
   loadInitialData();
 
   window.addEventListener('beforeunload', e => {
@@ -64,7 +69,15 @@ function init() {
   });
 }
 
+let URL_PARAMS = Promise.resolve({});
+let BOOT_DONE = false;
+
 async function loadInitialData() {
+  // リンクで開くクラスの「授業のある日」を、設定や生徒の読み込みと同時に取りに行く
+  URL_PARAMS.then(q => {
+    const c = q && (Array.isArray(q.class) ? q.class[0] : q.class);
+    if (c) ensureLessonDates(false, c);
+  });
   try {
     const [sr, st] = await Promise.all([
       gasCall('clientGetSettings', {}),
@@ -78,6 +91,9 @@ async function loadInitialData() {
     await openFromUrl();
   } catch (e) {
     showToast('データ読み込み失敗: ' + e.message);
+  } finally {
+    BOOT_DONE = true;
+    document.body.classList.remove('boot-from-link');
   }
 }
 
@@ -99,7 +115,7 @@ function getUrlParams() {
 }
 
 async function openFromUrl() {
-  const q = await getUrlParams();
+  const q = await URL_PARAMS;
   const pick = k => { const v = q[k]; return Array.isArray(v) ? v[0] : v; };
   const cls  = pick('class');
   const date = pick('date');
@@ -114,7 +130,11 @@ async function openFromUrl() {
   const d = parseLocalDate(date);
   CAL.year  = d.getFullYear();
   CAL.month = d.getMonth();
-  switchView('seat');   // 座席表の画面を開き、出欠とカレンダーを読み込む
+  // 出欠やコマのボタンまで読み込んでから、座席表の画面を出す（途中の画面を見せない）
+  await ensureLessonDates();
+  await loadAttendance();
+  switchView('seat', { noLoad: true });
+  renderCalendar();
 }
 
 function renderClassSelectScreen() {
@@ -232,7 +252,7 @@ function openMenu()  { $('sidenav').classList.add('open'); $('overlay').classLis
 function closeMenu() { $('sidenav').classList.remove('open'); $('overlay').classList.remove('show'); }
 
 // ===== ビュー切り替え =====
-function switchView(v) {
+function switchView(v, opts) {
   if (STATE.unsaved && !confirm('保存されていない変更があります。移動しますか？')) return;
   STATE.unsaved = false;
   document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
@@ -240,7 +260,7 @@ function switchView(v) {
   $('view-' + v).classList.add('active');
   const navItem = document.querySelector(`[data-view="${v}"]`);
   if (navItem) navItem.classList.add('active');
-  if (v === 'seat')        { $('seat-class-select').value = STATE.className; loadAttendance(); renderCalendar(); }
+  if (v === 'seat')        { $('seat-class-select').value = STATE.className; if (!(opts && opts.noLoad)) { loadAttendance(); renderCalendar(); } }
   if (v === 'number')      { $('number-class-select').value = STATE.className; renderStudentList(); }
   if (v === 'classselect') renderClassSelectScreen();
   if (v === 'history')     initHistoryView();
@@ -960,8 +980,8 @@ STATE.lessonDates = {};
 const LESSON_DATES_LOADING = {};
 
 // 戻り値：{ 'yyyy-MM-dd': [コマの番号, ...] }。取得に失敗したときは null
-function ensureLessonDates(force) {
-  const cls = STATE.className;
+function ensureLessonDates(force, clsArg) {
+  const cls = clsArg || STATE.className;
   if (!cls) return Promise.resolve(undefined);
   if (LESSON_DATES_LOADING[cls]) return LESSON_DATES_LOADING[cls];
   if (!force && STATE.lessonDates[cls] !== undefined) return Promise.resolve(STATE.lessonDates[cls]);
