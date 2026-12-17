@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-008';
+const VERSION = '20261217-009';
 
 const STATE = {
   className:      '',
@@ -75,9 +75,46 @@ async function loadInitialData() {
     updateClassSelects();
     renderSettingsGrid();
     renderClassSelectScreen();
+    await openFromUrl();
   } catch (e) {
     showToast('データ読み込み失敗: ' + e.message);
   }
+}
+
+// ===== リンクから開く（授業時間数アプリの「欠課入力」から） =====
+// 例：…/exec?class=3A&date=2026-12-10&n=2 → 3A の 12/10 の2コマ目の座席表を開く
+function getUrlParams() {
+  return new Promise(resolve => {
+    try {
+      if (!(google.script && google.script.url && google.script.url.getLocation)) { resolve({}); return; }
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; resolve({}); } }, 3000);
+      google.script.url.getLocation(loc => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        resolve((loc && loc.parameter) || {});
+      });
+    } catch (e) { resolve({}); }
+  });
+}
+
+async function openFromUrl() {
+  const q = await getUrlParams();
+  const pick = k => { const v = q[k]; return Array.isArray(v) ? v[0] : v; };
+  const cls  = pick('class');
+  const date = pick('date');
+  const n    = Number(pick('n'));
+  if (!cls || !date) return;                                         // 普通に開いたとき
+  if (!STATE.settings.some(s => s.className === cls)) { showToast(`クラス「${cls}」が見つかりません`); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  STATE.className = cls;
+  $('class-select').value = cls;
+  $('date-input').value = date;
+  if (n > 0) $('period-select').value = String(Math.floor(n));
+  const d = parseLocalDate(date);
+  CAL.year  = d.getFullYear();
+  CAL.month = d.getMonth();
+  switchView('seat');   // 座席表の画面を開き、出欠とカレンダーを読み込む
 }
 
 function renderClassSelectScreen() {
