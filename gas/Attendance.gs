@@ -163,15 +163,16 @@ function getAttendance(params) {
   const { date, period, className } = params;
   const sheetName = attendanceSheetName(className);
   const sheet = ss.getSheetByName(sheetName);
-  if (!sheet) return { records: [] };
+  // noColumn: その日・そのコマの列がない（授業の記録がない）
+  if (!sheet) return { records: [], noColumn: true };
 
   const key = lessonKey(date, period);
   const colMap = getLessonColMap(sheet);
   const col = colMap[key];
-  if (!col) return { records: [] };
+  if (!col) return { records: [], noColumn: true };
 
   const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return { records: [] };
+  if (lastRow < 2) return { records: [], noColumn: false };
 
   const data = sheet.getRange(2, 1, lastRow - 1, col).getValues();
   const records = data
@@ -185,7 +186,7 @@ function getAttendance(params) {
       status: row[col - 1] || STATUS.PRESENT,
     }));
 
-  return { records };
+  return { records, noColumn: false };
 }
 
 // 履歴マトリクス用：期間内の全出欠データ取得

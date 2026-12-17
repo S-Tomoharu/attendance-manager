@@ -310,6 +310,11 @@ input[type="date"].select-sm { color: #fff; }
 .roster-badge.absent   { background: var(--red-lt);    color: var(--red); }
 .roster-badge.excused  { background: var(--blue-lt);   color: var(--blue); }
 .roster-badge.leave    { background: #f3f4f6; color: #6b7280; }
+.roster-badge.none     { background: #f3f4f6; color: #9ca3af; }
+.roster-note {
+  padding: 8px 10px; font-size: 11px; line-height: 1.5;
+  color: var(--text-sm); background: #f9fafb; border-bottom: 1px solid var(--border);
+}
 
 /* ===== ポップアップ（小さめ） ===== */
 .popup-sm {
@@ -610,7 +615,7 @@ input[type="date"].select-sm { color: #fff; }
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-003';
+const VERSION = '20261217-004';
 
 const STATE = {
   className:      '',
@@ -828,6 +833,7 @@ async function loadAttendance(dateStr) {
     };
     const res = await gasCall('clientGetAttendance', params);
     STATE.attendance = {};
+    STATE.noColumn = !!(res && res.noColumn);   // その日・そのコマの列がない（授業の記録がない）
     if (res && res.records) {
       res.records.forEach(r => { STATE.attendance[r.number] = r.status; });
     }
@@ -871,6 +877,8 @@ async function saveAttendance() {
     });
     showToast('保存しました ✓');
     STATE.unsaved = false;
+    STATE.noColumn = false;    // 保存で、この日の列ができた
+    renderRoster();
     ensureLessonDates(true);   // 保存で列ができた日を、カレンダーに反映する
   } catch (e) {
     showToast('保存失敗: ' + e.message);
@@ -981,10 +989,18 @@ function renderRoster() {
     .filter(s => s.className === STATE.className)
     .sort((a, b) => Number(a.number) - Number(b.number));
 
-  rosterEl.innerHTML = classStudents.map(s => {
+  // 列がなく、まだ誰も入力していない間は、「出席」ではなく「－」を表示する
+  const noLesson = !!STATE.noColumn && Object.keys(STATE.attendance).length === 0;
+
+  const noteHtml = noLesson
+    ? '<div class="roster-note">この日（このコマ）の授業の記録はありません。保存すると、この日の列ができます。</div>'
+    : '';
+
+  rosterEl.innerHTML = noteHtml + classStudents.map(s => {
     const onLeave = isOnLeave(s, today);
-    const status  = onLeave ? '休学' : (STATE.attendance[s.number] || '出席');
-    const cls     = STATUS_CLASS[status] || 'present';
+    let status = onLeave ? '休学' : (STATE.attendance[s.number] || '出席');
+    let cls    = STATUS_CLASS[status] || 'present';
+    if (noLesson && !onLeave) { status = '－'; cls = 'none'; }
     return `<div class="roster-item ${onLeave ? 'on-leave' : ''}" data-number="${s.number}">
       <div class="roster-item-left">
         <span class="roster-item-num">${s.number}</span>

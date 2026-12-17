@@ -26,33 +26,49 @@ function getStudents(params) {
 }
 
 function saveStudents(data) {
-  const ss = getActiveSpreadsheet();
-  const sheet = ss.getSheetByName('students');
-  const className = data.className;
-  const students = data.students;
+  const className = String(data.className).trim();
+  const students = data.students || [];
 
-  // 既存の休学情報を退避
-  const existing = sheet.getDataRange().getValues();
-  const leaveMap = {};
-  existing.slice(1).forEach(row => {
-    if (row[0] === className && row[1] !== '') {
-      leaveMap[String(row[1])] = {
-        leaveStart: row[5] || '',
-        leaveEnd:   row[6] || '',
-      };
-    }
+  // CSVの中に同じ出席番号があるときは、何も書き込まずに知らせる
+  const seen = {};
+  const dup = [];
+  students.forEach(s => {
+    const k = String(s.number).trim();
+    if (seen[k]) dup.push(k);
+    seen[k] = true;
   });
-
-  // 既存の該当クラスのデータを削除
-  const rowsToDelete = [];
-  for (let i = existing.length - 1; i >= 1; i--) {
-    if (existing[i][0] === className) rowsToDelete.push(i + 1);
+  if (dup.length > 0) {
+    throw new Error('同じ出席番号が複数あります（' + dup.join('、') + '）。CSVを直してから、もう一度アップロードしてください。');
   }
-  rowsToDelete.forEach(row => sheet.deleteRow(row));
 
-  // 新しいデータを追記（休学情報を引き継ぐ）
-  if (students.length > 0) {
-    const rows = students.map(s => {
+  // 同時に2つ動かない（二重に押しても、重複しない）
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('ほかの処理が実行中です。少し待ってから、もう一度お試しください。');
+  }
+  try {
+    const ss = getActiveSpreadsheet();
+    const sheet = ss.getSheetByName('students');
+    const COLS = 7;
+
+    // いまの内容を読む（見出しは、そのまま残す）
+    const lastRow = sheet.getLastRow();
+    const existing = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, COLS).getValues() : [];
+    const isThisClass = row => String(row[0]).trim() === className;
+
+    // 既存の休学情報を退避（出席番号ごと）
+    const leaveMap = {};
+    existing.forEach(row => {
+      if (isThisClass(row) && row[1] !== '') {
+        leaveMap[String(row[1])] = { leaveStart: row[5] || '', leaveEnd: row[6] || '' };
+      }
+    });
+
+    // 他のクラスの行は、そのまま残す（空の行は詰める）
+    const kept = existing.filter(row => !isThisClass(row) && row.some(v => v !== ''));
+
+    // このクラスの新しい行（休学情報を引き継ぐ）
+    const added = students.map(s => {
       const leave = leaveMap[String(s.number)] || {};
       return [
         className,
@@ -64,11 +80,19 @@ function saveStudents(data) {
         leave.leaveEnd   || '',
       ];
     });
-    const lastRow = sheet.getLastRow();
-    sheet.getRange(lastRow + 1, 1, rows.length, 7).setValues(rows);
-  }
 
-  return { success: true, count: students.length };
+    // 書き込みは1回だけ（行が減るときは、余った行を空にする）
+    const all = kept.concat(added);
+    const total = Math.max(existing.length, all.length);
+    while (all.length < total) all.push(new Array(COLS).fill(''));
+    if (total > 0) {
+      sheet.getRange(2, 1, total, COLS).setValues(all);
+    }
+
+    return { success: true, count: students.length };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // 休学期間の設定
