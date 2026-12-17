@@ -76,6 +76,23 @@ function getStudentRowMap(sheet) {
   return map;
 }
 
+// カレンダー用：そのクラスの出欠シートに列がある日（'yyyy-MM-dd'）の一覧
+// ヘッダー（1行目）だけを読む
+function getLessonDates(params) {
+  const ss = getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(attendanceSheetName(params.className));
+  if (!sheet) return { dates: [] };
+  const lastCol = sheet.getLastColumn();
+  if (lastCol < 3) return { dates: [] };
+  const headers = sheet.getRange(1, 3, 1, lastCol - 2).getValues()[0];
+  const seen = {};
+  headers.forEach(h => {
+    const d = String(h).split('_')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) seen[d] = true;
+  });
+  return { dates: Object.keys(seen).sort() };
+}
+
 // 出欠保存（全員分）
 function saveAttendance(data) {
   const ss = getActiveSpreadsheet();

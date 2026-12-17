@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-002';
+const VERSION = '20261217-003';
 
 const STATE = {
   className:      '',
@@ -121,6 +121,7 @@ function setupEventListeners() {
     }
     STATE.unsaved = false;
     STATE.className = $('class-select').value;
+    renderCalendar();   // そのクラスの授業のある日で、表示し直す
     loadAttendance();
     renderSeatMap();
   });
@@ -262,6 +263,7 @@ async function saveAttendance() {
     });
     showToast('保存しました ✓');
     STATE.unsaved = false;
+    ensureLessonDates(true);   // 保存で列ができた日を、カレンダーに反映する
   } catch (e) {
     showToast('保存失敗: ' + e.message);
   } finally {
@@ -809,9 +811,37 @@ const CAL = {
 
 const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 
+// ===== カレンダー：授業のある日（そのクラスの出欠シートに列がある日） =====
+// STATE.lessonDates[クラス名] = { 'yyyy-MM-dd': true }。取得前は undefined、取得失敗は null
+STATE.lessonDates = {};
+const LESSON_DATES_LOADING = {};
+
+async function ensureLessonDates(force) {
+  const cls = STATE.className;
+  if (!cls || LESSON_DATES_LOADING[cls]) return;
+  if (!force && STATE.lessonDates[cls] !== undefined) return;
+  LESSON_DATES_LOADING[cls] = true;
+  try {
+    const res = await gasCall('clientGetLessonDates', { className: cls });
+    const map = {};
+    ((res && res.dates) || []).forEach(d => { map[d] = true; });
+    STATE.lessonDates[cls] = map;
+  } catch (e) {
+    // 取れなかったときは、区別なしの表示にする
+    if (STATE.lessonDates[cls] === undefined) STATE.lessonDates[cls] = null;
+  } finally {
+    LESSON_DATES_LOADING[cls] = false;
+  }
+  if (STATE.className === cls) renderCalendar();
+}
+
 function renderCalendar() {
   const el = $('mini-calendar');
   if (!el) return;
+  ensureLessonDates();
+  // 列のある日が1日もないクラス（新しいクラスなど）は、区別せずに表示する
+  const lessonMap = STATE.lessonDates[STATE.className];
+  const hasLessonInfo = !!lessonMap && Object.keys(lessonMap).length > 0;
 
   const today    = new Date();
   const selected = parseLocalDate($('date-input').value);
@@ -840,9 +870,11 @@ function renderCalendar() {
     const isToday    = date.toDateString() === today.toDateString();
     const isSelected = date.toDateString() === selected.toDateString();
     const dow = date.getDay();
+    const noLesson = hasLessonInfo && dow !== 0 && dow !== 6 && !lessonMap[dateStr];
     const cls = [
       'cal-day',
       dow === 0 ? 'sun' : dow === 6 ? 'sat' : '',
+      noLesson   ? 'no-lesson' : '',
       isToday    ? 'today'    : '',
       isSelected ? 'selected' : '',
     ].filter(Boolean).join(' ');

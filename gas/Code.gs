@@ -16,6 +16,7 @@ function doPost(e) {
     switch (action) {
       case 'getStudents':          return jsonResponse(getStudents(data));
       case 'getAttendance':        return jsonResponse(getAttendance(data));
+      case 'getLessonDates':       return jsonResponse(getLessonDates(data));
       case 'getSettings':          return jsonResponse(getSettings(data));
       case 'getYears':             return jsonResponse(getYears());
       case 'getAttendanceSummary': return jsonResponse(getAttendanceSummary(data));
@@ -74,6 +75,7 @@ function clientSaveLeaveperiod(data)         { return saveLeaveperiod(p(data)); 
 function clientAddClass(data)                { return addClass(p(data)); }
 function clientDeleteClass(data)             { return deleteClass(p(data)); }
 
+function clientGetLessonDates(params)       { return getLessonDates(p(params)); }
 function clientGetAttendanceMatrix(params)  { return getAttendanceMatrix(p(params)) || { records: [] }; }
 function clientUpdateAttendanceCell(data)   { return updateAttendanceCell(p(data)); }
 function clientDeleteLesson(data)           { return deleteLesson(p(data)); }
