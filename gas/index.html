@@ -615,7 +615,7 @@ input[type="date"].select-sm { color: #fff; }
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-004';
+const VERSION = '20261217-005';
 
 const STATE = {
   className:      '',
@@ -986,7 +986,7 @@ function renderRoster() {
 
   const today = $('date-input').value;
   const classStudents = STATE.students
-    .filter(s => s.className === STATE.className)
+    .filter(s => s.className === STATE.className && !isWithdrawn(s))
     .sort((a, b) => Number(a.number) - Number(b.number));
 
   // 列がなく、まだ誰も入力していない間は、「出席」ではなく「－」を表示する
@@ -1106,7 +1106,6 @@ async function saveLeaveperiod() {
     showToast('休学期間を保存しました ✓');
     closeLeavePopup();
     renderSeatMap();
-    renderStudentList();
   } catch (e) {
     showToast('保存失敗: ' + e.message);
   }
@@ -1126,7 +1125,6 @@ async function clearLeaveperiod() {
     showToast('休学期間をクリアしました ✓');
     closeLeavePopup();
     renderSeatMap();
-    renderStudentList();
   } catch (e) {
     showToast('クリア失敗: ' + e.message);
   }
@@ -1284,7 +1282,16 @@ function previewCSV() {
         seatCol:   parts[4]?.trim() || '',
       };
     }).filter(s => s.className && s.number && s.name);
-    $('csv-preview').textContent = `${csvData.length}人 読み込み予定`;
+    const el = $('csv-preview');
+    el.textContent = `${csvData.length}人 読み込み予定`;
+    const noSeat = csvData.filter(s => !s.seatRow && !s.seatCol);
+    if (noSeat.length > 0) {
+      const w = document.createElement('div');
+      w.style.cssText = 'margin-top:6px;color:#b45309;font-size:12px;line-height:1.5;';
+      w.textContent = `⚠ 座席が空の生徒：${noSeat.length}人（退学として扱われます）　` +
+        noSeat.map(s => `${s.className} ${s.number}番 ${s.name}`).join('、');
+      el.appendChild(w);
+    }
   };
   reader.readAsText(file, 'UTF-8');
 }
