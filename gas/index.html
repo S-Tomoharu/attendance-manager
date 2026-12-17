@@ -162,6 +162,7 @@ input[type="date"].select-sm { color: #fff; }
 .student-row-left { display: flex; align-items: center; gap: 12px; }
 .student-row-num  { font-size: 13px; color: var(--text-sm); min-width: 30px; }
 .student-row-name { font-weight: 600; }
+.number-class-row { margin-bottom: 10px; }
 .student-row-sub  { font-size: 12px; color: var(--text-sm); }
 
 .status-badge { font-size: 12px; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
@@ -500,6 +501,9 @@ input[type="date"].select-sm { color: #fff; }
 
   <section class="view" id="view-number">
     <h2 class="section-title">名簿</h2>
+    <div class="number-class-row">
+      <select id="number-class-select" class="select-sm" style="color:var(--text);background:#fff;border:1px solid var(--border);"></select>
+    </div>
     <p class="hint">生徒を押すと、休学期間を設定できます。退学（座席なし）の生徒は表示のみです。</p>
     <div id="student-list"></div>
   </section>
@@ -623,7 +627,7 @@ input[type="date"].select-sm { color: #fff; }
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-006';
+const VERSION = '20261217-007';
 
 const STATE = {
   className:      '',
@@ -745,6 +749,16 @@ function setupEventListeners() {
     renderCalendar();   // そのクラスの授業のある日で、表示し直す
     loadAttendance();
     renderSeatMap();
+    $('number-class-select').value = STATE.className;
+    renderStudentList();
+  });
+
+  // 名簿画面のクラス切り替え（ヘッダーのクラス選択と同じ動きにする）
+  $('number-class-select').addEventListener('change', () => {
+    const sel = $('class-select');
+    sel.value = $('number-class-select').value;
+    sel.dispatchEvent(new Event('change'));
+    $('number-class-select').value = STATE.className;  // 切り替えをやめたときは元に戻る
   });
   $('period-select').addEventListener('change', () => {
     if (STATE.unsaved && !confirm('保存されていない変更があります。時限を切り替えますか？')) return;
@@ -811,7 +825,7 @@ function switchView(v) {
   const navItem = document.querySelector(`[data-view="${v}"]`);
   if (navItem) navItem.classList.add('active');
   if (v === 'seat')        { loadAttendance(); renderCalendar(); }
-  if (v === 'number')      renderStudentList();
+  if (v === 'number')      { $('number-class-select').value = STATE.className; renderStudentList(); }
   if (v === 'classselect') renderClassSelectScreen();
   if (v === 'history')     initHistoryView();
   if (v === 'setup')       { loadYears(); renderClassList(); }
@@ -820,13 +834,14 @@ function switchView(v) {
 // ===== クラス選択肢 =====
 function updateClassSelects() {
   const classes = [...new Set(STATE.settings.map(s => s.className))];
-  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select'].forEach(id => {
+  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select', 'number-class-select'].forEach(id => {
     const sel = $(id);
     if (!sel) return;
     sel.innerHTML = classes.map(c => `<option value="${c}">${c}</option>`).join('');
   });
   if (!STATE.className && classes.length > 0) STATE.className = classes[0];
   $('class-select').value = STATE.className;
+  if ($('number-class-select')) $('number-class-select').value = STATE.className;
 }
 
 // ===== 出欠読み込み =====

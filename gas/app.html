@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-006';
+const VERSION = '20261217-007';
 
 const STATE = {
   className:      '',
@@ -124,6 +124,16 @@ function setupEventListeners() {
     renderCalendar();   // そのクラスの授業のある日で、表示し直す
     loadAttendance();
     renderSeatMap();
+    $('number-class-select').value = STATE.className;
+    renderStudentList();
+  });
+
+  // 名簿画面のクラス切り替え（ヘッダーのクラス選択と同じ動きにする）
+  $('number-class-select').addEventListener('change', () => {
+    const sel = $('class-select');
+    sel.value = $('number-class-select').value;
+    sel.dispatchEvent(new Event('change'));
+    $('number-class-select').value = STATE.className;  // 切り替えをやめたときは元に戻る
   });
   $('period-select').addEventListener('change', () => {
     if (STATE.unsaved && !confirm('保存されていない変更があります。時限を切り替えますか？')) return;
@@ -190,7 +200,7 @@ function switchView(v) {
   const navItem = document.querySelector(`[data-view="${v}"]`);
   if (navItem) navItem.classList.add('active');
   if (v === 'seat')        { loadAttendance(); renderCalendar(); }
-  if (v === 'number')      renderStudentList();
+  if (v === 'number')      { $('number-class-select').value = STATE.className; renderStudentList(); }
   if (v === 'classselect') renderClassSelectScreen();
   if (v === 'history')     initHistoryView();
   if (v === 'setup')       { loadYears(); renderClassList(); }
@@ -199,13 +209,14 @@ function switchView(v) {
 // ===== クラス選択肢 =====
 function updateClassSelects() {
   const classes = [...new Set(STATE.settings.map(s => s.className))];
-  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select'].forEach(id => {
+  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select', 'number-class-select'].forEach(id => {
     const sel = $(id);
     if (!sel) return;
     sel.innerHTML = classes.map(c => `<option value="${c}">${c}</option>`).join('');
   });
   if (!STATE.className && classes.length > 0) STATE.className = classes[0];
   $('class-select').value = STATE.className;
+  if ($('number-class-select')) $('number-class-select').value = STATE.className;
 }
 
 // ===== 出欠読み込み =====
