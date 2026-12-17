@@ -81,16 +81,26 @@ function getStudentRowMap(sheet) {
 function getLessonDates(params) {
   const ss = getActiveSpreadsheet();
   const sheet = ss.getSheetByName(attendanceSheetName(params.className));
-  if (!sheet) return { dates: [] };
+  if (!sheet) return { dates: [], lessons: {} };
   const lastCol = sheet.getLastColumn();
-  if (lastCol < 3) return { dates: [] };
+  if (lastCol < 3) return { dates: [], lessons: {} };
   const headers = sheet.getRange(1, 3, 1, lastCol - 2).getValues()[0];
   const seen = {};
+  const lessons = {};   // 日付 → その日の列の番号（小さい順）
   headers.forEach(h => {
-    const d = String(h).split('_')[0];
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) seen[d] = true;
+    const parts = String(h).split('_');
+    const d = parts[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      seen[d] = true;
+      const n = Number(parts[1]);
+      if (n > 0) {
+        if (!lessons[d]) lessons[d] = [];
+        if (lessons[d].indexOf(n) < 0) lessons[d].push(n);
+      }
+    }
   });
-  return { dates: Object.keys(seen).sort() };
+  Object.keys(lessons).forEach(d => lessons[d].sort((a, b) => a - b));
+  return { dates: Object.keys(seen).sort(), lessons: lessons };
 }
 
 // 出欠保存（全員分）

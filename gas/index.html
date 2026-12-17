@@ -163,6 +163,21 @@ input[type="date"].select-sm { color: #fff; }
 .student-row-num  { font-size: 13px; color: var(--text-sm); min-width: 30px; }
 .student-row-name { font-weight: 600; }
 .number-class-row { margin-bottom: 10px; }
+.seat-class-row { margin-bottom: 8px; }
+.seat-bottom {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-top: 8px; flex-wrap: wrap;
+}
+.lesson-btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.lesson-btn {
+  padding: 7px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: #fff; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.lesson-btn:hover { background: var(--gray-lt); }
+.lesson-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.lesson-msg { font-size: 13px; color: var(--text-sm); }
+.seat-map.no-lesson-map { opacity: .45; }
+.btn-save-bottom:disabled { background: #9ca3af; cursor: not-allowed; }
 .student-row-sub  { font-size: 12px; color: var(--text-sm); }
 
 .status-badge { font-size: 12px; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
@@ -429,17 +444,11 @@ input[type="date"].select-sm { color: #fff; }
     <h1 class="app-title">欠課管理</h1>
     <span class="app-version" id="app-version"></span>
   </div>
-  <div class="header-right">
+  <!-- クラス・日付・コマの値の入れ物（画面には出さない）。操作は座席表の画面で行う -->
+  <div class="header-right" style="display:none">
     <select id="class-select" class="select-sm"></select>
     <input type="date" id="date-input" class="select-sm">
-    <select id="period-select" class="select-sm">
-      <option value="1">1限</option>
-      <option value="2">2限</option>
-      <option value="3">3限</option>
-      <option value="4">4限</option>
-      <option value="5">5限</option>
-      <option value="6">6限</option>
-    </select>
+    <input type="hidden" id="period-select" value="1">
     <button class="btn-primary" id="save-btn">保存</button>
   </div>
 </header>
@@ -471,6 +480,9 @@ input[type="date"].select-sm { color: #fff; }
   </section>
 
   <section class="view" id="view-seat">
+    <div class="seat-class-row">
+      <select id="seat-class-select" class="select-sm" style="color:var(--text);background:#fff;border:1px solid var(--border);"></select>
+    </div>
     <div class="view-toolbar">
       <div class="legend">
         <span class="legend-item present">出席</span>
@@ -489,7 +501,8 @@ input[type="date"].select-sm { color: #fff; }
       <div class="seat-area">
         <div class="seat-map" id="seat-map"></div>
         <div class="blackboard" style="margin-top:12px">黒板</div>
-        <div style="text-align:center;margin-top:8px">
+        <div class="seat-bottom">
+          <div class="lesson-btns" id="lesson-btns"></div>
           <button class="btn-save-bottom" id="save-btn-bottom">保存</button>
         </div>
       </div>
@@ -627,7 +640,7 @@ input[type="date"].select-sm { color: #fff; }
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-007';
+const VERSION = '20261217-008';
 
 const STATE = {
   className:      '',
@@ -750,7 +763,16 @@ function setupEventListeners() {
     loadAttendance();
     renderSeatMap();
     $('number-class-select').value = STATE.className;
+    $('seat-class-select').value = STATE.className;
     renderStudentList();
+  });
+
+  // 座席表画面のクラス切り替え（ヘッダーのクラス選択と同じ動きにする）
+  $('seat-class-select').addEventListener('change', () => {
+    const sel = $('class-select');
+    sel.value = $('seat-class-select').value;
+    sel.dispatchEvent(new Event('change'));
+    $('seat-class-select').value = STATE.className;  // 切り替えをやめたときは元に戻る
   });
 
   // 名簿画面のクラス切り替え（ヘッダーのクラス選択と同じ動きにする）
@@ -759,11 +781,6 @@ function setupEventListeners() {
     sel.value = $('number-class-select').value;
     sel.dispatchEvent(new Event('change'));
     $('number-class-select').value = STATE.className;  // 切り替えをやめたときは元に戻る
-  });
-  $('period-select').addEventListener('change', () => {
-    if (STATE.unsaved && !confirm('保存されていない変更があります。時限を切り替えますか？')) return;
-    STATE.unsaved = false;
-    loadAttendance();
   });
   $('date-input').addEventListener('change', () => {
     if (STATE.unsaved && !confirm('保存されていない変更があります。日付を変更しますか？')) return;
@@ -824,7 +841,7 @@ function switchView(v) {
   $('view-' + v).classList.add('active');
   const navItem = document.querySelector(`[data-view="${v}"]`);
   if (navItem) navItem.classList.add('active');
-  if (v === 'seat')        { loadAttendance(); renderCalendar(); }
+  if (v === 'seat')        { $('seat-class-select').value = STATE.className; loadAttendance(); renderCalendar(); }
   if (v === 'number')      { $('number-class-select').value = STATE.className; renderStudentList(); }
   if (v === 'classselect') renderClassSelectScreen();
   if (v === 'history')     initHistoryView();
@@ -834,7 +851,7 @@ function switchView(v) {
 // ===== クラス選択肢 =====
 function updateClassSelects() {
   const classes = [...new Set(STATE.settings.map(s => s.className))];
-  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select', 'number-class-select'].forEach(id => {
+  ['class-select', 'csv-class-select', 'summary-class-select', 'history-class-select', 'number-class-select', 'seat-class-select'].forEach(id => {
     const sel = $(id);
     if (!sel) return;
     sel.innerHTML = classes.map(c => `<option value="${c}">${c}</option>`).join('');
@@ -842,21 +859,48 @@ function updateClassSelects() {
   if (!STATE.className && classes.length > 0) STATE.className = classes[0];
   $('class-select').value = STATE.className;
   if ($('number-class-select')) $('number-class-select').value = STATE.className;
+  if ($('seat-class-select')) $('seat-class-select').value = STATE.className;
 }
 
 // ===== 出欠読み込み =====
+let LOAD_SEQ = 0;
 async function loadAttendance(dateStr) {
   if (!STATE.className) return;
+  const seq = ++LOAD_SEQ;
   const date = dateStr || $('date-input').value;
+  const cls  = STATE.className;
   try {
-    const params = {
-      date: date,
-      period: $('period-select').value,
-      className: STATE.className,
-    };
-    const res = await gasCall('clientGetAttendance', params);
+    // その日の授業（列）の一覧を先に調べる
+    const lessonMap = await ensureLessonDates();
+    if (seq !== LOAD_SEQ) return;
+    const infoFailed = (lessonMap === null || lessonMap === undefined);
+    const list = infoFailed ? [] : (lessonMap[date] || []);
+
+    if (list.length === 0) {
+      // 授業がない日（または授業の情報が取れなかった日）：入力できない
+      STATE.attendance = {};
+      STATE.noColumn = true;
+      STATE.noLesson = true;
+      STATE.lessonInfoFailed = infoFailed;
+      if (dateStr) { $('date-input').value = dateStr; renderCalendar(); }
+      renderLessonButtons(date);
+      renderSeatMap();
+      renderRoster();
+      updateAbsentCount();
+      return;
+    }
+
+    // 選んでいたコマがその日にあればそのまま。なければ、その日の最初のコマにする
+    let period = Number($('period-select').value);
+    if (list.indexOf(period) < 0) period = list[0];
+    $('period-select').value = String(period);
+
+    const res = await gasCall('clientGetAttendance', { date: date, period: period, className: cls });
+    if (seq !== LOAD_SEQ) return;
     STATE.attendance = {};
-    STATE.noColumn = !!(res && res.noColumn);   // その日・そのコマの列がない（授業の記録がない）
+    STATE.noColumn = !!(res && res.noColumn);
+    STATE.noLesson = false;
+    STATE.lessonInfoFailed = false;
     if (res && res.records) {
       res.records.forEach(r => { STATE.attendance[r.number] = r.status; });
     }
@@ -865,10 +909,43 @@ async function loadAttendance(dateStr) {
       $('date-input').value = dateStr;
       renderCalendar();
     }
+    renderLessonButtons(date);
     renderSeatMap();
     renderRoster();
     updateAbsentCount();
   } catch (e) { console.error(e); }
+}
+
+// ===== コマ（その日の列）のボタン =====
+function renderLessonButtons(date) {
+  const box = $('lesson-btns');
+  const saveBtn = $('save-btn-bottom');
+  if (!box) return;
+  const map  = STATE.lessonDates[STATE.className];
+  const list = (map && map[date]) || [];
+  const current = Number($('period-select').value);
+  $('seat-map').classList.toggle('no-lesson-map', !!STATE.noLesson);
+  if (saveBtn) saveBtn.disabled = !!STATE.noLesson;
+  if (STATE.noLesson) {
+    box.innerHTML = `<span class="lesson-msg">${STATE.lessonInfoFailed
+      ? '授業の情報を取得できませんでした。画面を読み込み直してください。'
+      : 'この日は授業がありません'}</span>`;
+    return;
+  }
+  box.innerHTML = list.map(n =>
+    `<button type="button" class="lesson-btn ${n === current ? 'active' : ''}" data-n="${n}">${n}コマ目</button>`
+  ).join('');
+  box.querySelectorAll('.lesson-btn').forEach(b => {
+    b.addEventListener('click', () => selectLesson(Number(b.dataset.n)));
+  });
+}
+
+function selectLesson(n) {
+  if (Number($('period-select').value) === n && !STATE.noLesson) return;
+  if (STATE.unsaved && !confirm('保存されていない変更があります。コマを切り替えますか？')) return;
+  STATE.unsaved = false;
+  $('period-select').value = String(n);
+  loadAttendance();
 }
 
 // ===== 退学判定 =====
@@ -878,6 +955,7 @@ function isWithdrawn(student) {
 
 // ===== 出欠保存 =====
 async function saveAttendance() {
+  if (STATE.noLesson) { showToast('この日は授業がないため、保存できません'); return; }
   const today = $('date-input').value; // 休学の判定は、実際の今日ではなく入力する日付で行う
   const classStudents = STATE.students.filter(s => s.className === STATE.className);
   const records = classStudents.map(s => {
@@ -892,6 +970,7 @@ async function saveAttendance() {
   });
   try {
     $('save-btn').textContent = '保存中...';
+    if ($('save-btn-bottom')) $('save-btn-bottom').textContent = '保存中...';
     await gasCall('clientSaveAttendance', {
       date:      $('date-input').value,
       period:    $('period-select').value,
@@ -900,13 +979,13 @@ async function saveAttendance() {
     });
     showToast('保存しました ✓');
     STATE.unsaved = false;
-    STATE.noColumn = false;    // 保存で、この日の列ができた
     renderRoster();
     ensureLessonDates(true);   // 保存で列ができた日を、カレンダーに反映する
   } catch (e) {
     showToast('保存失敗: ' + e.message);
   } finally {
     $('save-btn').textContent = '保存';
+    if ($('save-btn-bottom')) $('save-btn-bottom').textContent = '保存';
   }
 }
 
@@ -1016,7 +1095,7 @@ function renderRoster() {
   const noLesson = !!STATE.noColumn && Object.keys(STATE.attendance).length === 0;
 
   const noteHtml = noLesson
-    ? '<div class="roster-note">この日（このコマ）の授業の記録はありません。保存すると、この日の列ができます。</div>'
+    ? '<div class="roster-note">この日は授業がありません。</div>'
     : '';
 
   rosterEl.innerHTML = noteHtml + classStudents.map(s => {
@@ -1099,6 +1178,7 @@ function updateAbsentCount() {
 
 // ===== 出欠ポップアップ =====
 function openPopup(student) {
+  if (STATE.noLesson) return;   // 授業のない日は、出欠を入力できない
   STATE.currentStudent = student;
   $('popup-name').textContent   = student.name;
   $('popup-number').textContent = `${STATE.className} ${student.number}番`;
@@ -1480,23 +1560,30 @@ const DOW = ['日', '月', '火', '水', '木', '金', '土'];
 STATE.lessonDates = {};
 const LESSON_DATES_LOADING = {};
 
-async function ensureLessonDates(force) {
+// 戻り値：{ 'yyyy-MM-dd': [コマの番号, ...] }。取得に失敗したときは null
+function ensureLessonDates(force) {
   const cls = STATE.className;
-  if (!cls || LESSON_DATES_LOADING[cls]) return;
-  if (!force && STATE.lessonDates[cls] !== undefined) return;
-  LESSON_DATES_LOADING[cls] = true;
-  try {
-    const res = await gasCall('clientGetLessonDates', { className: cls });
-    const map = {};
-    ((res && res.dates) || []).forEach(d => { map[d] = true; });
-    STATE.lessonDates[cls] = map;
-  } catch (e) {
-    // 取れなかったときは、区別なしの表示にする
-    if (STATE.lessonDates[cls] === undefined) STATE.lessonDates[cls] = null;
-  } finally {
-    LESSON_DATES_LOADING[cls] = false;
-  }
-  if (STATE.className === cls) renderCalendar();
+  if (!cls) return Promise.resolve(undefined);
+  if (LESSON_DATES_LOADING[cls]) return LESSON_DATES_LOADING[cls];
+  if (!force && STATE.lessonDates[cls] !== undefined) return Promise.resolve(STATE.lessonDates[cls]);
+  const p = (async () => {
+    try {
+      const res = await gasCall('clientGetLessonDates', { className: cls });
+      const map = {};
+      const lessons = (res && res.lessons) || {};
+      ((res && res.dates) || []).forEach(d => { map[d] = (lessons[d] || []).slice(); });
+      STATE.lessonDates[cls] = map;
+    } catch (e) {
+      // 取れなかったときは、区別なしの表示にする
+      if (STATE.lessonDates[cls] === undefined) STATE.lessonDates[cls] = null;
+    } finally {
+      delete LESSON_DATES_LOADING[cls];
+    }
+    if (STATE.className === cls) renderCalendar();
+    return STATE.lessonDates[cls];
+  })();
+  LESSON_DATES_LOADING[cls] = p;
+  return p;
 }
 
 function renderCalendar() {

@@ -17,17 +17,11 @@
     <h1 class="app-title">欠課管理</h1>
     <span class="app-version" id="app-version"></span>
   </div>
-  <div class="header-right">
+  <!-- クラス・日付・コマの値の入れ物（画面には出さない）。操作は座席表の画面で行う -->
+  <div class="header-right" style="display:none">
     <select id="class-select" class="select-sm"></select>
     <input type="date" id="date-input" class="select-sm">
-    <select id="period-select" class="select-sm">
-      <option value="1">1限</option>
-      <option value="2">2限</option>
-      <option value="3">3限</option>
-      <option value="4">4限</option>
-      <option value="5">5限</option>
-      <option value="6">6限</option>
-    </select>
+    <input type="hidden" id="period-select" value="1">
     <button class="btn-primary" id="save-btn">保存</button>
   </div>
 </header>
@@ -59,6 +53,9 @@
   </section>
 
   <section class="view" id="view-seat">
+    <div class="seat-class-row">
+      <select id="seat-class-select" class="select-sm" style="color:var(--text);background:#fff;border:1px solid var(--border);"></select>
+    </div>
     <div class="view-toolbar">
       <div class="legend">
         <span class="legend-item present">出席</span>
@@ -77,7 +74,8 @@
       <div class="seat-area">
         <div class="seat-map" id="seat-map"></div>
         <div class="blackboard" style="margin-top:12px">黒板</div>
-        <div style="text-align:center;margin-top:8px">
+        <div class="seat-bottom">
+          <div class="lesson-btns" id="lesson-btns"></div>
           <button class="btn-save-bottom" id="save-btn-bottom">保存</button>
         </div>
       </div>
