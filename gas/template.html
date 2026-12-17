@@ -39,6 +39,7 @@
   </div>
   <ul class="sidenav-list">
     <li><a href="#" class="sidenav-item" data-view="classselect">クラス選択</a></li>
+    <li><a href="#" class="sidenav-item" data-view="number">名簿</a></li>
     <li><a href="#" class="sidenav-item" data-view="history">出欠履歴</a></li>
     <li><a href="#" class="sidenav-item" data-view="summary">集計・出力</a></li>
     <li><a href="#" class="sidenav-item" data-view="settings">設定</a></li>
@@ -84,6 +85,12 @@
         <div class="roster-list" id="roster-list"></div>
       </div>
     </div>
+  </section>
+
+  <section class="view" id="view-number">
+    <h2 class="section-title">名簿</h2>
+    <p class="hint">生徒を押すと、休学期間を設定できます。退学（座席なし）の生徒は表示のみです。</p>
+    <div id="student-list"></div>
   </section>
 
   <section class="view" id="view-history">

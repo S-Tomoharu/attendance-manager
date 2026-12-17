@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-005';
+const VERSION = '20261217-006';
 
 const STATE = {
   className:      '',
@@ -413,40 +413,48 @@ function renderRoster() {
 }
 
 // ===== 生徒リスト描画 =====
-function renderStudentList(filter = '') {
+function renderStudentList() {
+  const listEl = $('student-list');
+  if (!listEl) return;
   const today = $('date-input').value;
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const classStudents = STATE.students
     .filter(s => s.className === STATE.className)
-    .filter(s => !filter || String(s.number).startsWith(filter) || s.name.includes(filter))
     .sort((a, b) => Number(a.number) - Number(b.number));
 
-  $('student-list').innerHTML = classStudents.map(s => {
-    const onLeave = isOnLeave(s, today);
-    const status  = onLeave ? '休学' : (STATE.attendance[s.number] || '出席');
-    const cls     = STATUS_CLASS[status] || 'present';
-    return `<div class="student-row ${onLeave ? 'on-leave' : ''}" data-number="${s.number}">
+  if (classStudents.length === 0) {
+    listEl.innerHTML = '<p class="hint">このクラスの生徒データがありません。</p>';
+    return;
+  }
+
+  listEl.innerHTML = classStudents.map(s => {
+    const withdrawn = isWithdrawn(s);
+    const onLeave   = !withdrawn && isOnLeave(s, today);
+    const hasPeriod = !!(s.leaveStart || s.leaveEnd);
+    let label = '通常', cls = 'present';
+    if (withdrawn)       { label = '退学';         cls = 'none'; }
+    else if (onLeave)    { label = '休学中';       cls = 'leave'; }
+    else if (hasPeriod)  { label = '休学期間あり'; cls = 'excused'; }
+    const period = (!withdrawn && hasPeriod)
+      ? `<span class="student-row-sub">${esc(s.leaveStart || '')} ～ ${esc(s.leaveEnd || '')}</span>` : '';
+    return `<div class="student-row ${withdrawn ? 'on-leave' : ''}" data-number="${esc(s.number)}" data-withdrawn="${withdrawn ? 1 : 0}">
       <div class="student-row-left">
-        <span class="student-row-num">${s.number}番</span>
-        <span class="student-row-name">${s.name}</span>
+        <span class="student-row-num">${esc(s.number)}番</span>
+        <span class="student-row-name">${esc(s.name)}</span>
+        ${period}
       </div>
-      <span class="status-badge ${cls}">${status}</span>
+      <span class="status-badge ${cls}">${label}</span>
     </div>`;
   }).join('');
 
-  $('student-list').querySelectorAll('.student-row').forEach(el => {
+  listEl.querySelectorAll('.student-row').forEach(el => {
     el.addEventListener('click', () => {
+      if (el.dataset.withdrawn === '1') return;
       const student = classStudents.find(s => String(s.number) === String(el.dataset.number));
-      if (!student) return;
-      if (el.classList.contains('on-leave')) {
-        openLeavePopup(student);
-      } else {
-        openPopup(student);
-      }
+      if (student) openLeavePopup(student);
     });
   });
 }
-
-function filterStudentList(val) { renderStudentList(val.trim()); }
 
 function updateAbsentCount() {
   const count = Object.values(STATE.attendance).filter(s => s !== '出席').length;
@@ -493,6 +501,7 @@ async function saveLeaveperiod() {
     showToast('休学期間を保存しました ✓');
     closeLeavePopup();
     renderSeatMap();
+    renderStudentList();
   } catch (e) {
     showToast('保存失敗: ' + e.message);
   }
@@ -512,6 +521,7 @@ async function clearLeaveperiod() {
     showToast('休学期間をクリアしました ✓');
     closeLeavePopup();
     renderSeatMap();
+    renderStudentList();
   } catch (e) {
     showToast('クリア失敗: ' + e.message);
   }
