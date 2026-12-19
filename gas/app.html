@@ -2,7 +2,7 @@
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261217-011';
+const VERSION = '20261219-001';
 
 const STATE = {
   className:      '',
@@ -86,12 +86,25 @@ function init() {
 
 let URL_PARAMS = Promise.resolve({});
 let BOOT_DONE = false;
+// 開いた直後だけ使う、先読みの出欠（{ key: 'クラス|日付|コマ', promise }）。1回使ったら捨てる
+let PREFETCH_ATT = null;
 
 async function loadInitialData() {
   // リンクで開くクラスの「授業のある日」を、設定や生徒の読み込みと同時に取りに行く
   URL_PARAMS.then(q => {
     const c = q && (Array.isArray(q.class) ? q.class[0] : q.class);
     if (c) ensureLessonDates(false, c);
+    // 出欠も、同時に取りに行っておく（コマは、リンクの指定か1コマ目と見当をつける）
+    const pick = k => { const v = q && q[k]; return Array.isArray(v) ? v[0] : v; };
+    const d = pick('date');
+    if (c && d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      const n = Number(pick('n'));
+      const period = n > 0 ? Math.floor(n) : 1;
+      PREFETCH_ATT = {
+        key: c + '|' + d + '|' + period,
+        promise: perfTime('attendance', gasCall('clientGetAttendance', { date: d, period: period, className: c })).catch(() => null),
+      };
+    }
   });
   try {
     const [sr, st] = await Promise.all([
@@ -306,6 +319,8 @@ async function loadAttendance(dateStr) {
   const seq = ++LOAD_SEQ;
   const date = dateStr || $('date-input').value;
   const cls  = STATE.className;
+  const pre  = PREFETCH_ATT;     // 先読みは、最初の1回だけ使う（古い内容を使い回さない）
+  PREFETCH_ATT = null;
   try {
     // その日の授業（列）の一覧を先に調べる
     const lessonMap = await ensureLessonDates();
@@ -332,7 +347,9 @@ async function loadAttendance(dateStr) {
     if (list.indexOf(period) < 0) period = list[0];
     $('period-select').value = String(period);
 
-    const res = await perfTime('attendance', gasCall('clientGetAttendance', { date: date, period: period, className: cls }));
+    let res = null;
+    if (pre && pre.key === cls + '|' + date + '|' + period) res = await pre.promise;   // 見当が合っていれば、先読みを使う
+    if (!res) res = await perfTime('attendance2', gasCall('clientGetAttendance', { date: date, period: period, className: cls }));
     if (seq !== LOAD_SEQ) return;
     STATE.attendance = {};
     STATE.noColumn = !!(res && res.noColumn);
