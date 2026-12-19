@@ -510,7 +510,6 @@ input[type="date"].select-sm { color: #fff; }
           <div class="lesson-btns" id="lesson-btns"></div>
           <button class="btn-save-bottom" id="save-btn-bottom">保存</button>
         </div>
-        <div id="perf-line" style="font-size:11px;color:#9ca3af;margin-top:6px"></div>   <!-- 一時的な計測表示 -->
       </div>
       <div class="roster-area">
         <div class="roster-list" id="roster-list"></div>
@@ -646,7 +645,7 @@ input[type="date"].select-sm { color: #fff; }
 // app.js - 授業欠課時数管理アプリ（GAS版）
 // =============================================
 
-const VERSION = '20261219-002';
+const VERSION = '20261219-003';
 
 const STATE = {
   className:      '',
@@ -675,21 +674,6 @@ const STATUS_BADGE = {
 };
 
 const $ = id => document.getElementById(id);
-
-// ===== 一時的な計測（リンクで開いたときの、どこに時間がかかるかを見る） =====
-const PERF = { boot: Date.now(), click: 0, d: {} };
-function perfTime(name, p) {
-  const t = Date.now();
-  const rec = () => { if (PERF.d[name] === undefined) PERF.d[name] = Date.now() - t; };
-  return p.then(v => { rec(); return v; }, e => { rec(); throw e; });
-}
-function showPerf() {
-  const el = $('perf-line');
-  if (!el || !PERF.click) return;
-  const f = ms => (ms === undefined ? '-' : (ms / 1000).toFixed(1));
-  const now = Date.now();
-  el.textContent = `【計測】押してから表示まで ${f(now - PERF.click)}秒（ページの起動まで ${f(PERF.boot - PERF.click)} ／ アプリの読み込み ${f(now - PERF.boot)} ［設定 ${f(PERF.d.settings)} ／ 生徒 ${f(PERF.d.students)} ／ コマ一覧 ${f(PERF.d.lessons)} ／ 出欠 ${f(PERF.d.attendance)}］）`;
-}
 
 // ===== GAS API =====
 function gasCall(funcName, params) {
@@ -746,14 +730,14 @@ async function loadInitialData() {
       const period = n > 0 ? Math.floor(n) : 1;
       PREFETCH_ATT = {
         key: c + '|' + d + '|' + period,
-        promise: perfTime('attendance', gasCall('clientGetAttendance', { date: d, period: period, className: c })).catch(() => null),
+        promise: gasCall('clientGetAttendance', { date: d, period: period, className: c }).catch(() => null),
       };
     }
   });
   try {
     const [sr, st] = await Promise.all([
-      perfTime('settings', gasCall('clientGetSettings', {})),
-      perfTime('students', gasCall('clientGetStudents', {})),
+      gasCall('clientGetSettings', {}),
+      gasCall('clientGetStudents', {}),
     ]);
     STATE.settings = sr.settings || [];
     STATE.students = st.students || [];
@@ -792,8 +776,6 @@ async function openFromUrl() {
   const cls  = pick('class');
   const date = pick('date');
   const n    = Number(pick('n'));
-  const t    = Number(pick('t'));   // 授業時間数アプリで押した時刻（計測用）
-  if (t > 0 && t <= Date.now() + 60000) PERF.click = t;
   if (!cls || !date) return;                                         // 普通に開いたとき
   if (!STATE.settings.some(s => s.className === cls)) { showToast(`クラス「${cls}」が見つかりません`); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -809,7 +791,6 @@ async function openFromUrl() {
   await loadAttendance();
   switchView('seat', { noLoad: true });
   renderCalendar();
-  showPerf();
 }
 
 function renderClassSelectScreen() {
@@ -993,7 +974,7 @@ async function loadAttendance(dateStr) {
 
     let res = null;
     if (pre && pre.key === cls + '|' + date + '|' + period) res = await pre.promise;   // 見当が合っていれば、先読みを使う
-    if (!res) res = await perfTime('attendance2', gasCall('clientGetAttendance', { date: date, period: period, className: cls }));
+    if (!res) res = await gasCall('clientGetAttendance', { date: date, period: period, className: cls });
     if (seq !== LOAD_SEQ) return;
     STATE.attendance = {};
     STATE.noColumn = !!(res && res.noColumn);
@@ -1666,7 +1647,7 @@ function ensureLessonDates(force, clsArg) {
   if (!force && STATE.lessonDates[cls] !== undefined) return Promise.resolve(STATE.lessonDates[cls]);
   const p = (async () => {
     try {
-      const res = await perfTime('lessons', gasCall('clientGetLessonDates', { className: cls }));
+      const res = await gasCall('clientGetLessonDates', { className: cls });
       const map = {};
       const lessons = (res && res.lessons) || {};
       ((res && res.dates) || []).forEach(d => { map[d] = (lessons[d] || []).slice(); });
